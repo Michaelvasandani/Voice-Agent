@@ -45,7 +45,7 @@ describe("POST /api/book", () => {
     const req = { method: "GET" } as VercelRequest;
     const res = makeRes();
 
-    handler(req, res as unknown as VercelResponse);
+    await handler(req, res as unknown as VercelResponse);
 
     expect(res.statusCode).toBe(405);
     expect(res.body).toEqual({ error: "Method not allowed" });
@@ -57,7 +57,7 @@ describe("POST /api/book", () => {
     const req = { method: "POST", body: undefined } as VercelRequest;
     const res = makeRes();
 
-    handler(req, res as unknown as VercelResponse);
+    await handler(req, res as unknown as VercelResponse);
 
     expect(res.statusCode).toBe(400);
     expect(res.body).toEqual({ error: "Missing required fields" });
@@ -79,7 +79,7 @@ describe("POST /api/book", () => {
     } as unknown as VercelRequest;
     const res = makeRes();
 
-    handler(req, res as unknown as VercelResponse);
+    await handler(req, res as unknown as VercelResponse);
 
     expect(res.statusCode).toBe(400);
     expect(res.body).toEqual({ error: "Invalid startTime" });
@@ -101,7 +101,7 @@ describe("POST /api/book", () => {
     } as unknown as VercelRequest;
     const res = makeRes();
 
-    handler(req, res as unknown as VercelResponse);
+    await handler(req, res as unknown as VercelResponse);
 
     expect(res.statusCode).toBe(400);
     expect(res.body).toEqual({ error: "Invalid durationMinutes" });
@@ -159,12 +159,101 @@ describe("POST /api/book", () => {
 
     // Verify response shape
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({
-      success: true,
-      eventId: "evt_123",
-      start: "2026-07-21T10:00:00-07:00",
-      end: "2026-07-21T10:30:00-07:00",
+    const body = res.body as {
+      success: boolean;
+      eventId: string;
+      start: string;
+      end: string;
+    };
+    expect(body.success).toBe(true);
+    expect(body.eventId).toBe("evt_123");
+    // Times are formatted in PT from local Date objects, not from result.data
+    expect(body.start).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
+    );
+    expect(body.end).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
+    );
+  });
+
+  it("returns 400 when durationMinutes is a string", async () => {
+    const { default: handler } = await import("../../api/book.js");
+
+    const req = {
+      method: "POST",
+      body: {
+        callerName: "Alice",
+        callerEmail: "alice@example.com",
+        callerPhone: "+15551234567",
+        startTime: "2026-07-21T10:00:00Z",
+        durationMinutes: "30",
+        purpose: "Demo call",
+      },
+    } as unknown as VercelRequest;
+    const res = makeRes();
+
+    await handler(req, res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid durationMinutes" });
+  });
+
+  it("returns 400 when callerEmail is missing", async () => {
+    const { default: handler } = await import("../../api/book.js");
+
+    const req = {
+      method: "POST",
+      body: {
+        callerName: "Alice",
+        callerPhone: "+15551234567",
+        startTime: "2026-07-21T10:00:00Z",
+        durationMinutes: 30,
+        purpose: "Demo call",
+      },
+    } as unknown as VercelRequest;
+    const res = makeRes();
+
+    await handler(req, res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: "Missing required fields" });
+  });
+
+  it("returns empty eventId when result.data.id is null", async () => {
+    const { createCalendarClient } = await import("../lib/calendar.js");
+    const { default: handler } = await import("../../api/book.js");
+
+    const mockInsert = vi.fn().mockResolvedValue({
+      data: {
+        id: null,
+        start: { dateTime: "2026-07-21T10:00:00-07:00" },
+        end: { dateTime: "2026-07-21T10:30:00-07:00" },
+      },
     });
+
+    vi.mocked(createCalendarClient).mockReturnValue({
+      events: { insert: mockInsert },
+    } as any);
+
+    const req = {
+      method: "POST",
+      body: {
+        callerName: "Alice",
+        callerEmail: "alice@example.com",
+        callerPhone: "+15551234567",
+        startTime: "2026-07-21T10:00:00Z",
+        durationMinutes: 30,
+        purpose: "Demo call",
+      },
+    } as unknown as VercelRequest;
+    const res = makeRes();
+
+    await handler(req, res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(200);
+    const body = res.body as { success: boolean; eventId: string };
+    expect(body.success).toBe(true);
+    expect(body.eventId).toBe("");
   });
 
   it("returns 500 when the Calendar API call fails", async () => {

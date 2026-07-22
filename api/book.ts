@@ -17,7 +17,7 @@ export default async function handler(
     !body.callerEmail ||
     !body.callerPhone ||
     !body.startTime ||
-    !body.durationMinutes ||
+    body.durationMinutes == null ||
     !body.purpose
   ) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -33,6 +33,28 @@ export default async function handler(
   }
 
   const end = new Date(start.getTime() + body.durationMinutes * 60 * 1000);
+
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZoneName: "longOffset",
+  });
+
+  function formatPT(date: Date): string {
+    const parts = fmt.formatToParts(date);
+    const p = (type: string) =>
+      parts.find((x) => x.type === type)?.value ?? "";
+    const offset = p("timeZoneName"); // e.g. "GMT-07:00"
+    const sign = offset.includes("-") ? "-" : "+";
+    const offsetTime = offset.replace(/GMT[+-]?/, "");
+    return `${p("year")}-${p("month")}-${p("day")}T${p("hour")}:${p("minute")}:${p("second")}${sign}${offsetTime}`;
+  }
 
   const env = getEnv();
   const calendar = createCalendarClient();
@@ -58,9 +80,9 @@ export default async function handler(
 
     return res.status(200).json({
       success: true,
-      eventId: result.data.id,
-      start: result.data.start?.dateTime,
-      end: result.data.end?.dateTime,
+      eventId: result.data.id ?? "",
+      start: formatPT(start),
+      end: formatPT(end),
     });
   } catch {
     return res.status(500).json({ success: false });
