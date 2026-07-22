@@ -46,6 +46,54 @@ describe("POST /api/bland/post-call", () => {
     vi.clearAllMocks();
   });
 
+  it("returns 405 for non-POST method", async () => {
+    const { default: handler } = await import("../../api/bland/post-call.js");
+
+    const req = {
+      method: "GET",
+      headers: {},
+      body: {},
+    };
+    const res = makeRes();
+
+    await handler(req as any, res as any);
+
+    expect(res.statusCode).toBe(405);
+    expect(res.body).toEqual({ error: "Method not allowed" });
+  });
+
+  it("returns 400 when req.body is undefined", async () => {
+    const { default: handler } = await import("../../api/bland/post-call.js");
+
+    const req = {
+      method: "POST",
+      headers: {},
+      body: undefined,
+    };
+    const res = makeRes();
+
+    await handler(req as any, res as any);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: "Missing request body" });
+  });
+
+  it("returns 401 when x-bland-signature header is missing", async () => {
+    const { default: handler } = await import("../../api/bland/post-call.js");
+
+    const req = {
+      method: "POST",
+      headers: {},
+      body: { call_id: "test-1" },
+    };
+    const res = makeRes();
+
+    await handler(req as any, res as any);
+
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: "Invalid signature" });
+  });
+
   it("returns 401 for invalid webhook signature", async () => {
     const { default: handler } = await import("../../api/bland/post-call.js");
 
@@ -134,5 +182,33 @@ describe("POST /api/bland/post-call", () => {
     expect(emailArg.subject).toContain("Unknown Caller");
     expect(emailArg.html).toContain("abandoned");
     expect(emailArg.html).toContain("+15550000000");
+  });
+
+  it("returns 500 when resend.emails.send() throws", async () => {
+    const { default: handler } = await import("../../api/bland/post-call.js");
+
+    mockSend.mockRejectedValueOnce(new Error("Resend API error"));
+
+    const body = {
+      call_id: "call-err",
+      from: "+15550000000",
+      to: "+15559876543",
+      status: "completed",
+      variables: {},
+      concatenated_transcript: "Hello",
+      call_length: 10,
+    };
+    const rawBody = JSON.stringify(body);
+    const req = {
+      method: "POST",
+      headers: { "x-bland-signature": sign(rawBody) },
+      body,
+    };
+    const res = makeRes();
+
+    await handler(req as any, res as any);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toEqual({ error: "Failed to send email" });
   });
 });
