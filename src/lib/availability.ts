@@ -12,7 +12,7 @@ export interface BusyPeriod {
  * Returns the PT (Pacific Time) UTC offset string for a given date,
  * handling PST (-08:00) vs PDT (-07:00).
  */
-function getPTOffset(date: Date): string {
+export function getPTOffset(date: Date): string {
   const fmt = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     timeZoneName: "shortOffset",
@@ -44,12 +44,6 @@ function formatWithOffset(date: Date, offsetStr: string): string {
   return iso.replace(/\.\d{3}Z$/, "") + offsetStr;
 }
 
-/**
- * Parse an ISO datetime string (with offset) to a Date (absolute moment).
- */
-function parseISO(iso: string): Date {
-  return new Date(iso);
-}
 
 /**
  * Given busy periods from Google Calendar, a preferred date, and a duration,
@@ -72,7 +66,7 @@ export function findSlots(
 
   // We iterate day by day for 7 days
   const sorted = [...busyPeriods]
-    .map((b) => ({ start: parseISO(b.start).getTime(), end: parseISO(b.end).getTime() }))
+    .map((b) => ({ start: new Date(b.start).getTime(), end: new Date(b.end).getTime() }))
     .sort((a, b) => a.start - b.start);
 
   for (let day = 0; day < 7 && slots.length < 3; day++) {
@@ -88,9 +82,6 @@ export function findSlots(
     const dayOffset = getPTOffset(dayDate);
     const dayOffsetMatch = dayOffset.match(/([+-])(\d{2}):(\d{2})/);
     if (!dayOffsetMatch) continue;
-    const dayOffsetSign = dayOffsetMatch[1] === "+" ? 1 : -1;
-    const dayOffsetMin = dayOffsetSign * (parseInt(dayOffsetMatch[2], 10) * 60 + parseInt(dayOffsetMatch[3], 10));
-
     // 9 AM PT and 7 PM PT as absolute timestamps
     const dayStartPT = new Date(`${dayStr}T09:00:00${dayOffset}`).getTime();
     const dayEndPT = new Date(`${dayStr}T19:00:00${dayOffset}`).getTime();

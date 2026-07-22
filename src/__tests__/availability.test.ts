@@ -92,7 +92,16 @@ describe("findSlots", () => {
       end: "2025-01-15T19:00:00-08:00",
     });
     // A second slot at 7:15 PM would exceed window. Should only have 1 slot on this day.
-    // But it could spill to next day. Let's just check first slot.
+    // Remaining 2 slots spill to next day (Jan 16).
+    expect(slots).toHaveLength(3);
+    expect(slots[1]).toEqual({
+      start: "2025-01-16T09:00:00-08:00",
+      end: "2025-01-16T09:30:00-08:00",
+    });
+    expect(slots[2]).toEqual({
+      start: "2025-01-16T09:45:00-08:00",
+      end: "2025-01-16T10:15:00-08:00",
+    });
   });
 
   it("searches forward to next day when preferred day is fully booked", () => {
@@ -183,6 +192,45 @@ describe("POST /api/availability", () => {
     const { default: handler } = await import("../../api/availability.js");
 
     const req = { method: "POST", body: { durationMinutes: 30 } } as any;
+    const res = mockRes();
+
+    await handler(req, res as any);
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 400 for durationMinutes: 0", async () => {
+    const { default: handler } = await import("../../api/availability.js");
+
+    const req = {
+      method: "POST",
+      body: { durationMinutes: 0, preferredDate: "2025-01-15" },
+    } as any;
+    const res = mockRes();
+
+    await handler(req, res as any);
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 400 when req.body is undefined", async () => {
+    const { default: handler } = await import("../../api/availability.js");
+
+    const req = { method: "POST", body: undefined } as any;
+    const res = mockRes();
+
+    await handler(req, res as any);
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 400 for malformed preferredDate", async () => {
+    const { default: handler } = await import("../../api/availability.js");
+
+    const req = {
+      method: "POST",
+      body: { durationMinutes: 30, preferredDate: "not-a-date" },
+    } as any;
     const res = mockRes();
 
     await handler(req, res as any);

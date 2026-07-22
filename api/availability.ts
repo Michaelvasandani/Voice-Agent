@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createCalendarClient } from "../src/lib/calendar.js";
 import { getEnv } from "../src/lib/env.js";
-import { findSlots } from "../src/lib/availability.js";
+import { findSlots, getPTOffset } from "../src/lib/availability.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -27,20 +27,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Cap durationMinutes at 60 silently
   const cappedDuration = Math.min(durationMinutes, 60);
 
-  // Build 7-day window
-  const timeMin = new Date(`${preferredDate}T00:00:00-08:00`);
+  // Build 7-day window using dynamic PT offset
+  const refDate = new Date(`${preferredDate}T00:00:00`);
+  const offset = getPTOffset(refDate);
+  const timeMin = new Date(`${preferredDate}T00:00:00${offset}`);
   const timeMax = new Date(timeMin.getTime() + 7 * 24 * 60 * 60 * 1000);
 
   const env = getEnv();
   const calendar = createCalendarClient();
 
-  const freebusyResponse = await calendar.freebusy.query({
-    requestBody: {
-      timeMin: timeMin.toISOString(),
-      timeMax: timeMax.toISOString(),
-      items: [{ id: env.googleCalendarId }],
-    },
-  });
+  let freebusyResponse;
+  try {
+    freebusyResponse = await calendar.freebusy.query({
+      requestBody: {
+        timeMin: timeMin.toISOString(),
+        timeMax: timeMax.toISOString(),
+        items: [{ id: env.googleCalendarId }],
+      },
+    });
+  } catch {
+    return res.status(500).json({ error: "Failed to query availability" });
+  }
 
   const busyPeriods =
     freebusyResponse.data.calendars?.[env.googleCalendarId]?.busy ?? [];
