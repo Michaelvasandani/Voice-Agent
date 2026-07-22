@@ -1,0 +1,22 @@
+{
+  "name": "voice-agent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/node": "^26.1.1",
+    "@vercel/node": "^5.8.26",
+    "googleapis": "^173.0.0",
+    "resend": "^6.4.2",
+    "typescript": "^7.0.2"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7"
+  }
+}
